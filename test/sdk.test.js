@@ -46,6 +46,7 @@ test('CastBrick exposes all resources when initialized', () => {
   assert.ok(cb.broadcasts, 'broadcasts resource should exist');
   assert.ok(cb.push, 'push resource should exist');
   assert.ok(cb.billing, 'billing resource should exist');
+  assert.ok(cb.partner, 'partner resource should exist');
 });
 
 test('sms.send dispatches message and returns queued status', async () => {
@@ -125,4 +126,76 @@ test('CastBrickApiError thrown when API key is invalid (401)', async () => {
       return true;
     }
   );
+});
+
+test('partner.listClients returns the clients report', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const report = await cb.partner.listClients({ search: 'Kianda' });
+  assert.ok(Array.isArray(report.items));
+  assert.equal(report.totals.clients, 1);
+  assert.equal(report.items[0].name, 'Loja Kianda');
+});
+
+test('partner client CRUD, suspend/resume', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const { id } = await cb.partner.createClient({ name: 'Loja Kianda', monthlySmsLimit: 1000 });
+  assert.ok(id, 'createClient should return id');
+
+  const detail = await cb.partner.getClient(id, 3);
+  assert.equal(detail.id, id);
+  assert.equal(detail.monthsRequested, 3);
+
+  assert.equal(await cb.partner.updateClient(id, { name: 'Loja Kianda 2' }), undefined);
+  assert.equal(await cb.partner.suspendClient(id, 'unpaid invoice'), undefined);
+  assert.equal(await cb.partner.resumeClient(id), undefined);
+  assert.equal(await cb.partner.deleteClient(id), undefined);
+});
+
+test('partner.allocate returns the new balance', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const res = await cb.partner.allocate('e0000000-0000-0000-0000-000000000001', 250, 'December top-up');
+  assert.equal(res.balance, 750);
+});
+
+test('partner client keys and portal', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const id = 'e0000000-0000-0000-0000-000000000001';
+  const key = await cb.partner.createClientKey(id, 'POS');
+  assert.equal(key.name, 'POS');
+  assert.ok(key.key, 'full key should be returned once');
+  assert.equal(await cb.partner.revokeClientKey(id, key.id), undefined);
+
+  const portal = await cb.partner.enablePortal(id);
+  assert.ok(portal.token);
+  assert.equal(await cb.partner.disablePortal(id), undefined);
+});
+
+test('partner.getStatement returns JSON statement for the period', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const s = await cb.partner.getStatement('e0000000-0000-0000-0000-000000000001', '2026-11');
+  assert.equal(s.period, '2026-11');
+  assert.equal(s.billable, 11);
+  assert.ok(Array.isArray(s.days));
+});
+
+test('partner.importClients uploads CSV as multipart', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const res = await cb.partner.importClients('name,email,limit\nLoja A,a@a.ao,500\nLoja B,b@b.ao,1000\n');
+  assert.equal(res.created, 2);
+  assert.deepEqual(res.errors, []);
+});
+
+test('partner.assignKey / assignSender link and unlink', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const clientId = 'e0000000-0000-0000-0000-000000000001';
+  assert.equal(await cb.partner.assignKey('k1', clientId), undefined);
+  assert.equal(await cb.partner.assignKey('k1', null), undefined);
+  assert.equal(await cb.partner.assignSender('s1', clientId), undefined);
+  assert.equal(await cb.partner.assignSender('s1', null), undefined);
+});
+
+test('sms.list accepts optional partnerClientId filter', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const res = await cb.sms.list({ partnerClientId: 'e0000000-0000-0000-0000-000000000001' });
+  assert.ok(Array.isArray(res.items));
 });

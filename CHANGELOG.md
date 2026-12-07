@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 — 2026-12-07
+
+Additive release — no breaking changes. Existing code keeps working unchanged.
+
+### New Features
+- **`cb.partner`** — new resource for partner (reseller) accounts:
+  `listClients`, `getClient`, `createClient`, `updateClient`, `deleteClient`,
+  `suspendClient`, `resumeClient`, `allocate`, `createClientKey`, `revokeClientKey`,
+  `enablePortal`, `disablePortal`, `getStatement` (JSON), `importClients` (CSV upload),
+  `assignKey`, `assignSender`.
+- **`sms.list()`** — new optional `partnerClientId` filter in `SmsListParams`.
+- **Webhook types** — new `WebhookEventName` (includes `PartnerClientLimitReached`),
+  `WebhookEnvelope<T>`, `SmsWebhookPayload` (with optional `partnerClientId`) and
+  `PartnerClientLimitReachedPayload`. `Webhook.eventType` stays `string`.
+- New partner types: `PartnerClient`, `PartnerClientsReport`, `PartnerClientDetail`,
+  `SavePartnerClientRequest`, `PartnerClientStatement`, `PartnerClientImportResult`, and related.
+- `CastBrickClient.postForm()` — internal helper for multipart uploads.
+
+---
+
 ## 0.1.3 — 2026-06-01
 
 ### Bug Fixes

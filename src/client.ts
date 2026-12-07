@@ -51,6 +51,17 @@ export class CastBrickClient {
     return this.handleResponse<T>(res);
   }
 
+  /** POST a multipart/form-data body (Content-Type is set by fetch with the boundary). */
+  async postForm<T>(path: string, form: FormData): Promise<T> {
+    const { "Content-Type": _omit, ...headers } = this.headers;
+    const res = await fetch(this.baseUrl + path, {
+      method: "POST",
+      headers,
+      body: form,
+    });
+    return this.handleResponse<T>(res);
+  }
+
   async delete(path: string): Promise<void> {
     const res = await fetch(this.baseUrl + path, {
       method: "DELETE",

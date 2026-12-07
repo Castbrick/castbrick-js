@@ -7,6 +7,7 @@ import { WebhooksResource } from "./resources/webhooks.js";
 import { TemplatesResource } from "./resources/templates.js";
 import { SegmentsResource } from "./resources/segments.js";
 import { BillingResource } from "./resources/billing.js";
+import { PartnerResource } from "./resources/partner.js";
 import type { CastBrickOptions } from "./types.js";
 
 export { CastBrickApiError } from "./client.js";
@@ -42,6 +43,8 @@ export class CastBrick {
   readonly templates: TemplatesResource;
   readonly segments: SegmentsResource;
   readonly billing: BillingResource;
+  /** Partner accounts (resellers): manage end clients, limits, allocations, keys and statements. */
+  readonly partner: PartnerResource;
 
   constructor(options: CastBrickOptions) {
     const client = new CastBrickClient(options);
@@ -53,5 +56,6 @@ export class CastBrick {
     this.templates = new TemplatesResource(client);
     this.segments = new SegmentsResource(client);
     this.billing = new BillingResource(client);
+    this.partner = new PartnerResource(client);
   }
 }

@@ -71,6 +71,7 @@ const { items } = await cb.sms.list({
   phone: "+244923000000",
   from: "2026-01-01T00:00:00Z",
   to: "2026-06-01T00:00:00Z",
+  partnerClientId: "…",      // partner accounts only: messages of one client
 });
 ```
 
@@ -276,6 +277,81 @@ await cb.webhooks.create({
 
 ---
 
+## Partner Accounts (resellers)
+
+If your workspace is a partner account, `cb.partner` manages the end clients you
+resell SMS to. With an API key, use a **Full**, live (non-sandbox) key that is **not
+linked to a client**; otherwise the API answers `403 Partner.ApiKeyNotAllowed`.
+
+```ts
+// Clients report for a period (defaults to the current month)
+const { totals, items } = await cb.partner.listClients({ search: "kianda" });
+
+// Create / read / update / delete
+const { id } = await cb.partner.createClient({
+  name: "Loja Kianda",
+  contactEmail: "ana@kianda.ao",
+  monthlySmsLimit: 5000,          // null/omitted = no limit
+  resalePricePerSms: 12,          // optional, shown on statements
+});
+const client = await cb.partner.getClient(id, 6); // last 6 months
+// Note: contact fields, notes and monthlySmsLimit are replaced on update (omitted = cleared)
+await cb.partner.updateClient(id, { name: "Loja Kianda", monthlySmsLimit: 8000 });
+await cb.partner.deleteClient(id);
+
+// Pause / resume all sends of a client (keys are kept)
+await cb.partner.suspendClient(id, "invoice overdue");
+await cb.partner.resumeClient(id);
+
+// Allocated balance: positive gives SMS, negative removes
+const { balance } = await cb.partner.allocate(id, 1000, "December pack");
+
+// SMS-only key linked to the client (full key is returned only once)
+const key = await cb.partner.createClientKey(id, "POS");
+await cb.partner.revokeClientKey(id, key.id);
+
+// Read-only portal link for the end client
+const { token } = await cb.partner.enablePortal(id);
+await cb.partner.disablePortal(id);
+
+// Monthly statement (JSON)
+const statement = await cb.partner.getStatement(id, "2026-11");
+
+// Bulk import from CSV (string or Blob/File); header must include "name"
+const result = await cb.partner.importClients("name,email,limit\nLoja A,a@a.ao,500\n");
+// → { created, skipped, errors: [{ line, message }] }
+
+// Link (or unlink with null) existing keys and sender IDs to a client
+await cb.partner.assignKey(keyId, id);
+await cb.partner.assignSender(senderUuid, null);
+```
+
+Sends from a client's key may fail with `PartnerClient.Suspended`,
+`PartnerClient.MonthlyLimitReached` or `PartnerClient.InsufficientBalance`
+(thrown as `CastBrickApiError`). Verification/OTP sends count toward the limit too.
+
+### Partner webhooks
+
+SMS webhook payloads include `partnerClientId` **only** when the message belongs to a
+partner client (absent otherwise). A new event, `PartnerClientLimitReached`, fires when a
+client hits its monthly limit or runs out of allocated balance:
+
+```ts
+import type { WebhookEnvelope, SmsWebhookPayload, PartnerClientLimitReachedPayload } from "castbrick-js";
+
+function handle(body: WebhookEnvelope) {
+  if (body.event === "PartnerClientLimitReached") {
+    const d = body.data as PartnerClientLimitReachedPayload;
+    // d.reason: "monthly_limit" | "allocation_exhausted"
+  } else if (body.event === "SmsDelivered") {
+    const d = body.data as SmsWebhookPayload;
+    if (d.partnerClientId) { /* message sent for one of your clients */ }
+  }
+}
+```
+
+---
+
 ## Error Handling
 
 ```ts
@@ -314,6 +390,15 @@ import type {
   PublishEventResponse,
   PushEvent,
   PushClientStatus,
+  // Partner accounts
+  PartnerClient,
+  PartnerClientDetail,
+  SavePartnerClientRequest,
+  PartnerClientStatement,
+  // Webhook payloads
+  WebhookEnvelope,
+  SmsWebhookPayload,
+  PartnerClientLimitReachedPayload,
 } from "castbrick-js";
 ```
 

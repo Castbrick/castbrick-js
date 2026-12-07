@@ -58,6 +58,8 @@ export interface SmsMessage {
   scheduledAt: string | null;
   sentAt: string | null;
   deliveredAt: string | null;
+  /** Partner accounts: the partner client this message was sent for (absent/null otherwise). */
+  partnerClientId?: string | null;
 }
 
 export interface SmsListParams {
@@ -67,6 +69,8 @@ export interface SmsListParams {
   phone?: string;
   from?: string;
   to?: string;
+  /** Partner accounts: only messages sent on behalf of this partner client (ID). */
+  partnerClientId?: string;
 }
 
 // ─── Contacts ───────────────────────────────────────────────────────────────
@@ -392,3 +396,266 @@ export interface CreditLedgerEntry {
   createdAt: string;
 }
 
+
+// ─── Webhook payloads ────────────────────────────────────────────────────────
+
+/**
+ * Event names delivered in the `event` field of the webhook envelope.
+ * Informational only — `Webhook.eventType` / `CreateWebhookRequest.eventType` remain plain `string`.
+ */
+export type WebhookEventName =
+  | "SmsSent"
+  | "SmsDelivered"
+  | "SmsFailed"
+  | "ContactCreated"
+  | "ContactUpdated"
+  | "ContactDeleted"
+  | "CampaignCreated"
+  | "CampaignUpdated"
+  | "CampaignDeleted"
+  | "InboundMessage"
+  | "DeliveryReceipt"
+  | "OptOut"
+  | "LowBalance"
+  | "WhatsAppSent"
+  | "WhatsAppDelivered"
+  | "WhatsAppFailed"
+  | "WhatsAppRead"
+  | "WhatsAppReceived"
+  | "PartnerClientLimitReached";
+
+/** Envelope POSTed to your webhook endpoint. */
+export interface WebhookEnvelope<T = unknown> {
+  event: WebhookEventName | (string & {});
+  timestamp: string;
+  data: T;
+}
+
+/** `data` of SMS webhook events (SmsSent, SmsDelivered, SmsFailed, DeliveryReceipt). */
+export interface SmsWebhookPayload {
+  messageId: string;
+  to: string;
+  sentAt?: string | null;
+  deliveredAt?: string | null;
+  status?: string;
+  error?: string | null;
+  /**
+   * Partner accounts: present only when the message was sent on behalf of a
+   * partner client. Absent (not null) for everyone else.
+   */
+  partnerClientId?: string;
+}
+
+/** `data` of the `PartnerClientLimitReached` webhook event. */
+export interface PartnerClientLimitReachedPayload {
+  partnerClientId: string;
+  name: string;
+  reason: "monthly_limit" | "allocation_exhausted";
+  /** SMS used this month (null when reason is "allocation_exhausted"). */
+  used: number | null;
+  /** Monthly limit (null when reason is "allocation_exhausted"). */
+  limit: number | null;
+  /** Month in `yyyy-MM` (Angola time). */
+  period: string;
+}
+
+// ─── Partner accounts ────────────────────────────────────────────────────────
+
+export interface PartnerClient {
+  id: string;
+  name: string;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  createdAt: string;
+  /** null = no monthly limit */
+  monthlySmsLimit: number | null;
+  usedThisMonth: number;
+  sent: number;
+  delivered: number;
+  failed: number;
+  cost: number;
+  keys: number;
+  senders: number;
+  lastSentAt: string | null;
+  verificationsSent: number;
+  suspendedAt: string | null;
+  usesAllocation: boolean;
+  allocationBalance: number | null;
+  resalePricePerSms: number | null;
+}
+
+export interface PartnerClientsTotals {
+  clients: number;
+  sent: number;
+  delivered: number;
+  failed: number;
+  cost: number;
+  atLimit: number;
+}
+
+export interface PartnerClientsReport {
+  from: string;
+  to: string;
+  totals: PartnerClientsTotals;
+  items: PartnerClient[];
+}
+
+export interface PartnerClientListParams {
+  /** Period start (ISO 8601). Defaults to the start of the current month (Angola time). */
+  from?: string;
+  /** Period end, exclusive (ISO 8601). */
+  to?: string;
+  search?: string;
+}
+
+export interface PartnerClientKey {
+  id: string;
+  name: string;
+  /** Masked key */
+  key: string;
+  permission: string;
+  isActive: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface PartnerClientSender {
+  id: string;
+  senderId: string;
+  status: string;
+  isDefault: boolean;
+}
+
+export interface PartnerClientMonth {
+  /** `yyyy-MM` */
+  period: string;
+  sent: number;
+  delivered: number;
+  failed: number;
+  cost: number;
+  amountKz: number | null;
+  verificationsSent: number;
+  resaleAmountKz: number | null;
+  marginKz: number | null;
+}
+
+export interface PartnerClientAllocation {
+  id: string;
+  amount: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface PartnerClientDetail {
+  id: string;
+  name: string;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  notes: string | null;
+  createdAt: string;
+  monthlySmsLimit: number | null;
+  usedThisMonth: number;
+  lastSentAt: string | null;
+  unitPriceKz: number | null;
+  keys: PartnerClientKey[];
+  senders: PartnerClientSender[];
+  months: PartnerClientMonth[];
+  suspendedAt: string | null;
+  suspendedReason: string | null;
+  resalePricePerSms: number | null;
+  usesAllocation: boolean;
+  allocatedTotal: number | null;
+  allocationBalance: number | null;
+  allocations: PartnerClientAllocation[] | null;
+  notifyContact: boolean;
+  portalToken: string | null;
+}
+
+/**
+ * Body for `partner.createClient` / `partner.updateClient`.
+ *
+ * Note: on update, `contactName`, `contactEmail`, `contactPhone`, `notes` and
+ * `monthlySmsLimit` are replaced (omitted = cleared / no limit). Only
+ * `resalePricePerSms`, `usesAllocation` and `notifyContact` keep their current
+ * value when omitted.
+ */
+export interface SavePartnerClientRequest {
+  name: string;
+  contactName?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  notes?: string | null;
+  /** null/omitted = no monthly limit */
+  monthlySmsLimit?: number | null;
+  resalePricePerSms?: number | null;
+  usesAllocation?: boolean | null;
+  notifyContact?: boolean | null;
+  /** Set to true to remove the resale price. */
+  clearResalePrice?: boolean;
+}
+
+export interface CreatePartnerClientResponse {
+  id: string;
+}
+
+export interface PartnerClientAllocationResponse {
+  /** Allocated SMS balance after the change */
+  balance: number;
+}
+
+export interface CreatedPartnerClientKey {
+  id: string;
+  name: string;
+  /** Full key — returned only once. */
+  key: string;
+}
+
+export interface PartnerClientPortalResponse {
+  /** Token for the read-only client portal (`/public/partner-portal/{token}`). */
+  token: string;
+}
+
+export interface PartnerClientImportError {
+  line: number;
+  message: string;
+}
+
+export interface PartnerClientImportResult {
+  created: number;
+  skipped: number;
+  errors: PartnerClientImportError[];
+}
+
+export interface PartnerStatementDay {
+  date: string;
+  sms: number;
+  verificationsSent: number;
+}
+
+export interface PartnerStatementSender {
+  senderId: string;
+  sms: number;
+}
+
+export interface PartnerClientStatement {
+  partnerName: string;
+  partnerLogoUrl: string | null;
+  clientId: string;
+  clientName: string;
+  contactName: string | null;
+  contactEmail: string | null;
+  /** `yyyy-MM` */
+  period: string;
+  sent: number;
+  delivered: number;
+  failed: number;
+  verificationsSent: number;
+  /** SMS that count (sent and not failed + verification codes). */
+  billable: number;
+  resalePricePerSms: number | null;
+  resaleAmountKz: number | null;
+  days: PartnerStatementDay[];
+  senders: PartnerStatementSender[];
+}

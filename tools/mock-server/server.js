@@ -150,7 +150,9 @@ const server = http.createServer(async (req, res) => {
         chunks.push(chunk);
       }
       const rawBody = Buffer.concat(chunks).toString('utf-8');
-      if (rawBody.trim().length > 0) {
+      if ((req.headers['content-type'] || '').startsWith('multipart/form-data')) {
+        body = { __multipart: rawBody };
+      } else if (rawBody.trim().length > 0) {
         body = JSON.parse(rawBody);
       }
     } catch {
@@ -405,6 +407,127 @@ const server = http.createServer(async (req, res) => {
       alertEmail: 'admin@castbrick.co',
       lastAlertSentAt: null,
     });
+  }
+
+  // -------------------------------------------------------------
+  // Partner accounts Endpoints
+  // -------------------------------------------------------------
+  const CLIENT_ID = 'e0000000-0000-0000-0000-000000000001';
+  const partnerClient = () => ({
+    id: CLIENT_ID,
+    name: 'Loja Kianda',
+    contactName: 'Ana',
+    contactEmail: 'ana@kianda.ao',
+    contactPhone: '+244923000001',
+    createdAt: new Date().toISOString(),
+    monthlySmsLimit: 1000,
+    usedThisMonth: 120,
+    sent: 120,
+    delivered: 118,
+    failed: 2,
+    cost: 120,
+    keys: 1,
+    senders: 1,
+    lastSentAt: null,
+    verificationsSent: 0,
+    suspendedAt: null,
+    usesAllocation: false,
+    allocationBalance: null,
+    resalePricePerSms: null,
+  });
+
+  if (pathname === '/partner/clients' && req.method === 'GET') {
+    const now = new Date().toISOString();
+    return sendJson(res, 200, {
+      from: now,
+      to: now,
+      totals: { clients: 1, sent: 120, delivered: 118, failed: 2, cost: 120, atLimit: 0 },
+      items: [partnerClient()],
+    });
+  }
+
+  if (pathname === '/partner/clients' && req.method === 'POST') {
+    if (!body.name) return sendJson(res, 400, { error: 'BadRequest', message: 'name is required' });
+    return sendJson(res, 200, { id: CLIENT_ID });
+  }
+
+  if (pathname === '/partner/clients/import' && req.method === 'POST') {
+    const raw = body.__multipart || '';
+    if (!raw.includes('name="file"')) return sendJson(res, 400, { detail: 'No file provided.' });
+    const lines = raw.split(/\r?\n/).filter((l) => !l.startsWith('Content-') && (l.includes(',') || l.includes(';')));
+    return sendJson(res, 200, { created: Math.max(lines.length - 1, 0), skipped: 0, errors: [] });
+  }
+
+  let m;
+  if ((m = pathname.match(/^\/partner\/clients\/([^/]+)$/))) {
+    if (req.method === 'GET') {
+      const c = partnerClient();
+      return sendJson(res, 200, {
+        ...c,
+        id: m[1],
+        notes: null,
+        unitPriceKz: null,
+        keys: [],
+        senders: [],
+        months: [],
+        suspendedReason: null,
+        allocatedTotal: null,
+        allocations: null,
+        notifyContact: false,
+        portalToken: null,
+        monthsRequested: Number(parsedUrl.searchParams.get('months') || 6),
+      });
+    }
+    if (req.method === 'PUT') return sendNoContent(res);
+    if (req.method === 'DELETE') return sendNoContent(res);
+  }
+
+  if ((m = pathname.match(/^\/partner\/clients\/([^/]+)\/(suspend|resume)$/)) && req.method === 'POST') {
+    return sendNoContent(res);
+  }
+
+  if ((m = pathname.match(/^\/partner\/clients\/([^/]+)\/allocations$/)) && req.method === 'POST') {
+    if (typeof body.amount !== 'number') return sendJson(res, 400, { error: 'BadRequest' });
+    return sendJson(res, 200, { balance: 500 + body.amount });
+  }
+
+  if ((m = pathname.match(/^\/partner\/clients\/([^/]+)\/keys$/)) && req.method === 'POST') {
+    return sendJson(res, 200, { id: 'f0000000-0000-0000-0000-000000000001', name: body.name || 'Client key', key: 'cb_live_mock_full_key' });
+  }
+
+  if ((m = pathname.match(/^\/partner\/clients\/([^/]+)\/keys\/([^/]+)$/)) && req.method === 'DELETE') {
+    return sendNoContent(res);
+  }
+
+  if ((m = pathname.match(/^\/partner\/clients\/([^/]+)\/portal$/))) {
+    if (req.method === 'POST') return sendJson(res, 200, { token: 'portal_mock_token' });
+    if (req.method === 'DELETE') return sendNoContent(res);
+  }
+
+  if ((m = pathname.match(/^\/partner\/clients\/([^/]+)\/statement$/)) && req.method === 'GET') {
+    return sendJson(res, 200, {
+      partnerName: 'Mock Partner',
+      partnerLogoUrl: null,
+      clientId: m[1],
+      clientName: 'Loja Kianda',
+      contactName: null,
+      contactEmail: null,
+      period: parsedUrl.searchParams.get('period') || '2026-12',
+      sent: 10,
+      delivered: 9,
+      failed: 1,
+      verificationsSent: 2,
+      billable: 11,
+      resalePricePerSms: null,
+      resaleAmountKz: null,
+      days: [{ date: '2026-12-01', sms: 9, verificationsSent: 2 }],
+      senders: [{ senderId: 'KIANDA', sms: 9 }],
+    });
+  }
+
+  if ((m = pathname.match(/^\/partner\/(keys|senders)\/([^/]+)\/client$/)) && req.method === 'PUT') {
+    if (!('clientId' in body)) return sendJson(res, 400, { error: 'BadRequest' });
+    return sendNoContent(res);
   }
 
   // -------------------------------------------------------------

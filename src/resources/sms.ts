@@ -11,12 +11,13 @@ export class SmsResource {
 
   /** List SMS messages with optional filters */
   list(params: SmsListParams = {}): Promise<PagedResult<SmsMessage>> {
-    const { page = 1, pageSize = 20, status, phone, from, to } = params;
+    const { page = 1, pageSize = 20, status, phone, from, to, partnerClientId } = params;
     const query: Record<string, string | number> = { pageNumber: page, pageSize };
     if (status) query.status = status;
     if (phone) query.phone = phone;
     if (from) query.from = from;
     if (to) query.to = to;
+    if (partnerClientId) query.partnerClientId = partnerClientId;
     return this.client.get<PagedResult<SmsMessage>>("/sms", query);
   }
 
