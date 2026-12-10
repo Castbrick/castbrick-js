@@ -8,6 +8,7 @@ import { TemplatesResource } from "./resources/templates.js";
 import { SegmentsResource } from "./resources/segments.js";
 import { BillingResource } from "./resources/billing.js";
 import { PartnerResource } from "./resources/partner.js";
+import { LiveResource } from "./resources/live.js";
 import type { CastBrickOptions } from "./types.js";
 
 export { CastBrickApiError } from "./client.js";
@@ -45,6 +46,8 @@ export class CastBrick {
   readonly billing: BillingResource;
   /** Partner accounts (resellers): manage end clients, limits, allocations, keys and statements. */
   readonly partner: PartnerResource;
+  /** Live interactions: polls, votes, word clouds, audience Q&A and quizzes. */
+  readonly live: LiveResource;
 
   constructor(options: CastBrickOptions) {
     const client = new CastBrickClient(options);
@@ -57,5 +60,6 @@ export class CastBrick {
     this.segments = new SegmentsResource(client);
     this.billing = new BillingResource(client);
     this.partner = new PartnerResource(client);
+    this.live = new LiveResource(client);
   }
 }

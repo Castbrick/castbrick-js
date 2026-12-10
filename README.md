@@ -352,6 +352,59 @@ function handle(body: WebhookEnvelope) {
 
 ---
 
+## Live Interactions
+
+`cb.live` runs live polls, votes, word clouds, audience Q&A and quizzes. Participants
+answer on the web (link or QR code) at `https://castbrick.co/e/{code}`; the presenter
+screen is `https://castbrick.co/present/{presenterToken}` — treat the presenter token like
+a secret. Requires a **Full** API key (SMS-only keys get `403`).
+
+```ts
+// Sessions
+const { id } = await cb.live.createSession({ title: "Town hall", showResultsToAudience: true });
+const session = await cb.live.getSession(id);   // code, presenterToken, activities…
+const page = await cb.live.listSessions({ page: 1, pageSize: 20, search: "town" });
+await cb.live.updateSession(id, { title: "Town hall 2026" });
+
+// Activities: "Poll" | "Vote" | "WordCloud" | "QnA" | "Quiz"
+const poll = await cb.live.createActivity(id, {
+  type: "Poll",
+  title: "Which topic next?",
+  options: [{ label: "Pricing" }, { label: "Roadmap" }, { label: "Hiring" }],
+  allowMultiple: true,
+  maxChoices: 2,
+});
+const quiz = await cb.live.createActivity(id, {
+  type: "Quiz",
+  title: "Capital of Angola?",
+  options: [{ label: "Luanda", isCorrect: true }, { label: "Benguela" }],
+});
+await cb.live.updateActivity(id, poll.id, { type: "Poll", title: "Which topic first?", options: [/* … */] });
+
+// Run it
+await cb.live.startSession(id);
+await cb.live.openActivity(poll.id);   // one open activity at a time
+await cb.live.closeActivity(poll.id);
+
+// Results (counts/percentages, word cloud, Q&A texts and the quiz leaderboard)
+const results = await cb.live.getResults(id);
+
+// Moderation
+await cb.live.approveResponse(responseId);           // Q&A question → shown on screen
+await cb.live.rejectResponse(responseId);
+await cb.live.setWordHidden(wordCloudId, "spam");    // hide a word cloud word (false = show again)
+
+await cb.live.endSession(id);                        // closes the open activity; cannot be undone
+await cb.live.deleteActivity(quiz.id);
+await cb.live.deleteSession(id);
+```
+
+Webhook events `LiveSessionStarted`, `LiveActivityClosed` and `LiveSessionEnded` carry the
+session and its results (`LiveSessionStartedPayload`, `LiveActivityClosedPayload`,
+`LiveSessionEndedPayload`). They are never sent per vote.
+
+---
+
 ## Error Handling
 
 ```ts

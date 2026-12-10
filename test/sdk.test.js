@@ -47,6 +47,7 @@ test('CastBrick exposes all resources when initialized', () => {
   assert.ok(cb.push, 'push resource should exist');
   assert.ok(cb.billing, 'billing resource should exist');
   assert.ok(cb.partner, 'partner resource should exist');
+  assert.ok(cb.live, 'live resource should exist');
 });
 
 test('sms.send dispatches message and returns queued status', async () => {
@@ -198,4 +199,58 @@ test('sms.list accepts optional partnerClientId filter', async () => {
   const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
   const res = await cb.sms.list({ partnerClientId: 'e0000000-0000-0000-0000-000000000001' });
   assert.ok(Array.isArray(res.items));
+});
+
+test('live.listSessions returns a paged result', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const page = await cb.live.listSessions({ page: 1, pageSize: 10, search: 'town' });
+  assert.equal(page.totalCount, 1);
+  assert.equal(page.items[0].code, 'K7M2QX');
+});
+
+test('live session CRUD, start/end', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const { id } = await cb.live.createSession({ title: 'Town hall', showResultsToAudience: true });
+  assert.ok(id, 'createSession should return id');
+
+  const s = await cb.live.getSession(id);
+  assert.equal(s.id, id);
+  assert.equal(s.presenterToken, 'presenter_mock_token');
+  assert.equal(s.activities[0].options.length, 2);
+
+  assert.equal(await cb.live.updateSession(id, { title: 'Town hall 2' }), undefined);
+  assert.equal(await cb.live.startSession(id), undefined);
+  assert.equal(await cb.live.endSession(id), undefined);
+  assert.equal(await cb.live.deleteSession(id), undefined);
+});
+
+test('live activities: create, update, open/close, delete', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const sessionId = 'a1000000-0000-0000-0000-000000000001';
+  const { id } = await cb.live.createActivity(sessionId, {
+    type: 'Quiz',
+    title: 'Capital of Angola?',
+    options: [{ label: 'Luanda', isCorrect: true }, { label: 'Benguela' }],
+  });
+  assert.ok(id);
+  const updated = await cb.live.updateActivity(sessionId, id, { type: 'WordCloud', title: 'One word' });
+  assert.equal(updated.id, id);
+  assert.equal(await cb.live.openActivity(id), undefined);
+  assert.equal(await cb.live.closeActivity(id), undefined);
+  assert.equal(await cb.live.deleteActivity(id), undefined);
+});
+
+test('live.getResults returns options and leaderboard', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const r = await cb.live.getResults('a1000000-0000-0000-0000-000000000001');
+  assert.equal(r.activities[0].options[0].percent, 66.7);
+  assert.equal(r.leaderboard?.[0].name, 'Ana');
+});
+
+test('live moderation', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  assert.equal(await cb.live.approveResponse('r1'), undefined);
+  assert.equal(await cb.live.rejectResponse('r1'), undefined);
+  assert.equal((await cb.live.setWordHidden('a2000000-0000-0000-0000-000000000001', 'spam')).updated, 2);
+  assert.equal((await cb.live.setWordHidden('a2000000-0000-0000-0000-000000000001', 'spam', false)).updated, 1);
 });

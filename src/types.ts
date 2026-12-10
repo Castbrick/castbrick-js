@@ -422,7 +422,10 @@ export type WebhookEventName =
   | "WhatsAppFailed"
   | "WhatsAppRead"
   | "WhatsAppReceived"
-  | "PartnerClientLimitReached";
+  | "PartnerClientLimitReached"
+  | "LiveSessionStarted"
+  | "LiveSessionEnded"
+  | "LiveActivityClosed";
 
 /** Envelope POSTed to your webhook endpoint. */
 export interface WebhookEnvelope<T = unknown> {
@@ -658,4 +661,195 @@ export interface PartnerClientStatement {
   resaleAmountKz: number | null;
   days: PartnerStatementDay[];
   senders: PartnerStatementSender[];
+}
+
+// ─── Live interactions ───────────────────────────────────────────────────────
+
+/** Activity types. Poll/Vote/Quiz need 2–20 options; a Quiz needs exactly one correct option. */
+export type LiveActivityType = "Poll" | "Vote" | "WordCloud" | "QnA" | "Quiz";
+export type LiveSessionStatus = "Draft" | "Live" | "Ended";
+export type LiveActivityStatus = "Pending" | "Open" | "Closed";
+export type LiveResponseStatus = "Accepted" | "PendingModeration" | "Approved" | "Rejected";
+
+export interface LiveSessionListParams {
+  page?: number;
+  pageSize?: number;
+  /** Matches the session title */
+  search?: string;
+}
+
+export interface LiveSessionListItem {
+  id: string;
+  title: string;
+  keyword: string | null;
+  /** Public code — participants join at `https://castbrick.co/e/{code}` */
+  code: string;
+  status: LiveSessionStatus | (string & {});
+  channels: string[];
+  activities: number;
+  participants: number;
+  createdAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+export interface SaveLiveSessionRequest {
+  title: string;
+  /** Reserved for SMS voting, which is not available yet — leave empty. */
+  keyword?: string | null;
+  /** Participation channels. Currently only `"Web"` (the default). */
+  channels?: string[];
+  /** Show counts/percentages on the participant page (default true). */
+  showResultsToAudience?: boolean;
+}
+
+export interface CreateLiveResponse {
+  id: string;
+}
+
+export interface LiveOption {
+  id: string;
+  /** A, B, C… */
+  key: string;
+  label: string;
+  order: number;
+  isCorrect: boolean;
+}
+
+export interface LiveActivity {
+  id: string;
+  type: LiveActivityType | (string & {});
+  title: string;
+  order: number;
+  status: LiveActivityStatus | (string & {});
+  allowMultiple: boolean;
+  maxChoices: number;
+  allowChange: boolean;
+  channels: string[];
+  openedAt: string | null;
+  closedAt: string | null;
+  options: LiveOption[];
+}
+
+export interface LiveSession {
+  id: string;
+  title: string;
+  keyword: string | null;
+  shortCode: string;
+  /** Public code — participants join at `https://castbrick.co/e/{code}` */
+  code: string;
+  /** Secret token for the presenter screen `https://castbrick.co/present/{presenterToken}`. Treat it like a secret. */
+  presenterToken: string;
+  status: LiveSessionStatus | (string & {});
+  channels: string[];
+  currentActivityId: string | null;
+  showResultsToAudience: boolean;
+  createdAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  participants: number;
+  responses: number;
+  activities: LiveActivity[];
+}
+
+export interface LiveOptionInput {
+  label: string;
+  /** Quiz only: mark exactly one option as correct. */
+  isCorrect?: boolean;
+}
+
+export interface SaveLiveActivityRequest {
+  type: LiveActivityType;
+  title: string;
+  /** Required for Poll, Vote and Quiz (2–20 options). */
+  options?: LiveOptionInput[];
+  /** Poll only: allow selecting several options. */
+  allowMultiple?: boolean;
+  /** Poll with `allowMultiple`: maximum options per participant. */
+  maxChoices?: number;
+  /** Poll only: allow participants to change their vote (default true). */
+  allowChange?: boolean;
+}
+
+export interface LiveOptionResult {
+  id: string;
+  key: string;
+  label: string;
+  count: number;
+  percent: number;
+  isCorrect: boolean;
+}
+
+export interface LiveWordResult {
+  text: string;
+  count: number;
+}
+
+export interface LiveTextResult {
+  /** Response ID — use it with `live.approve()` / `live.reject()`. */
+  id: string;
+  text: string;
+  status: LiveResponseStatus | (string & {});
+  channel: string;
+  createdAt: string;
+}
+
+export interface LiveActivityResults {
+  id: string;
+  type: LiveActivityType | (string & {});
+  title: string;
+  status: LiveActivityStatus | (string & {});
+  participants: number;
+  responses: number;
+  options: LiveOptionResult[];
+  words: LiveWordResult[];
+  texts: LiveTextResult[];
+}
+
+export interface LiveLeaderboardEntry {
+  rank: number;
+  name: string;
+  correct: number;
+  answered: number;
+}
+
+export interface LiveSessionResults {
+  sessionId: string;
+  status: LiveSessionStatus | (string & {});
+  currentActivityId: string | null;
+  participants: number;
+  activities: LiveActivityResults[];
+  /** Present only when the session has quiz activities. */
+  leaderboard?: LiveLeaderboardEntry[] | null;
+}
+
+export interface LiveWordModerationResponse {
+  /** Number of responses updated */
+  updated: number;
+}
+
+/** `data` of the `LiveSessionStarted` webhook event. */
+export interface LiveSessionStartedPayload {
+  sessionId: string;
+  title: string;
+  code: string;
+  startedAt: string | null;
+}
+
+/** `data` of the `LiveActivityClosed` webhook event. */
+export interface LiveActivityClosedPayload {
+  sessionId: string;
+  title: string;
+  code: string;
+  activity: LiveActivityResults | null;
+}
+
+/** `data` of the `LiveSessionEnded` webhook event. */
+export interface LiveSessionEndedPayload {
+  sessionId: string;
+  title: string;
+  code: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  results: LiveSessionResults;
 }

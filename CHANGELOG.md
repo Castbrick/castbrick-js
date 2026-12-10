@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 — 2026-12-10
+
+Additive release — no breaking changes. Existing code keeps working unchanged.
+
+### New Features
+- **`cb.live`** — new resource for live interactions (polls, votes, word clouds, audience Q&A, quizzes):
+  `listSessions`, `createSession`, `getSession`, `updateSession`, `deleteSession`,
+  `startSession`, `endSession`, `getResults`, `createActivity`, `updateActivity`,
+  `deleteActivity`, `openActivity`, `closeActivity`, `approveResponse`, `rejectResponse`,
+  `setWordHidden`.
+- **Webhook types** — `WebhookEventName` now includes `LiveSessionStarted`, `LiveSessionEnded`
+  and `LiveActivityClosed`; new payload types `LiveSessionStartedPayload`,
+  `LiveActivityClosedPayload`, `LiveSessionEndedPayload`.
+- New live types: `LiveSession`, `LiveSessionListItem`, `LiveActivity`, `LiveOption`,
+  `SaveLiveSessionRequest`, `SaveLiveActivityRequest`, `LiveSessionResults`,
+  `LiveActivityResults`, `LiveLeaderboardEntry`, and related.
+
+---
+
 ## 0.3.0 — 2026-12-07
 
 Additive release — no breaking changes. Existing code keeps working unchanged.
