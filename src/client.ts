@@ -62,6 +62,14 @@ export class CastBrickClient {
     return this.handleResponse<T>(res);
   }
 
+  /** GET a binary response (e.g. a file download). Returns the raw `Response` after the status check. */
+  async getRaw(path: string): Promise<Response> {
+    const { "Content-Type": _omit, ...headers } = this.headers;
+    const res = await fetch(this.baseUrl + path, { headers });
+    if (!res.ok) await this.handleResponse(res);
+    return res;
+  }
+
   async delete(path: string): Promise<void> {
     const res = await fetch(this.baseUrl + path, {
       method: "DELETE",

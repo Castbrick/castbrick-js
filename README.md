@@ -277,6 +277,55 @@ await cb.webhooks.create({
 
 ---
 
+## Sender IDs
+
+`cb.senders` requests and tracks the sender names your SMS are sent from. A new request
+starts as `Pending` and is reviewed by CastBrick; follow it with `get(id)` or the
+`SenderApproved` / `SenderRejected` webhook events. Partner accounts can request a
+sender on behalf of one of their clients with `partnerClientId`.
+
+```ts
+// Request a sender (1-11 chars: letters, digits, space . - & with at least one letter; or 3-15 digits)
+const id = await cb.senders.create({
+  senderId: "LOJASOL",
+  description: "Order notifications for Loja Sol",
+  partnerClientId: clientId,        // optional, partner accounts only
+});
+
+// Attach supporting documents (PDF/PNG/JPEG, up to 5 MB, max 5 per sender)
+import { readFile } from "node:fs/promises";
+await cb.senders.uploadDocument(id, await readFile("alvara.pdf"), "alvara.pdf");
+const docs = await cb.senders.listDocuments(id);
+const { content, contentType, fileName } = await cb.senders.downloadDocument(docs[0].id);
+await cb.senders.deleteDocument(docs[0].id);
+
+// Track the request
+const sender = await cb.senders.get(id);
+// sender.status: "Pending" | "Approved" | "Rejected"; sender.rejectionReason when rejected
+
+// List, update (renaming sends it back to "Pending"), delete
+const all = await cb.senders.list();
+await cb.senders.update(id, { senderId: "LOJASOL", description: "Orders", isDefault: true });
+await cb.senders.delete(id);
+```
+
+`create` errors (`CastBrickApiError` 400): `Sender.Required`, `Sender.InvalidFormat`,
+`SenderIdAlreadyExists`, or a partner client error when `partnerClientId` is not one of
+your clients. `get` on an unknown id throws 404 `Sender.NotFound`.
+
+```ts
+import type { WebhookEnvelope, SenderReviewedPayload } from "castbrick-js";
+
+function handle(body: WebhookEnvelope) {
+  if (body.event === "SenderApproved" || body.event === "SenderRejected") {
+    const d = body.data as SenderReviewedPayload;
+    // d.id, d.senderId, d.status, d.rejectionReason, d.partnerClientId, d.reviewedAt
+  }
+}
+```
+
+---
+
 ## Partner Accounts (resellers)
 
 If your workspace is a partner account, `cb.partner` manages the end clients you
@@ -325,6 +374,8 @@ const result = await cb.partner.importClients("name,email,limit\nLoja A,a@a.ao,5
 await cb.partner.assignKey(keyId, id);
 await cb.partner.assignSender(senderUuid, null);
 ```
+
+To request new sender IDs for a client, use [`cb.senders.create({ senderId, partnerClientId })`](#sender-ids).
 
 Sends from a client's key may fail with `PartnerClient.Suspended`,
 `PartnerClient.MonthlyLimitReached` or `PartnerClient.InsufficientBalance`
@@ -443,6 +494,12 @@ import type {
   PublishEventResponse,
   PushEvent,
   PushClientStatus,
+  // Sender IDs
+  SmsSender,
+  CreateSmsSenderRequest,
+  UpdateSmsSenderRequest,
+  SenderDocument,
+  SenderDocumentFile,
   // Partner accounts
   PartnerClient,
   PartnerClientDetail,
@@ -452,6 +509,7 @@ import type {
   WebhookEnvelope,
   SmsWebhookPayload,
   PartnerClientLimitReachedPayload,
+  SenderReviewedPayload,
 } from "castbrick-js";
 ```
 

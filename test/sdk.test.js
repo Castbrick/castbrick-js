@@ -48,6 +48,7 @@ test('CastBrick exposes all resources when initialized', () => {
   assert.ok(cb.billing, 'billing resource should exist');
   assert.ok(cb.partner, 'partner resource should exist');
   assert.ok(cb.live, 'live resource should exist');
+  assert.ok(cb.senders, 'senders resource should exist');
 });
 
 test('sms.send dispatches message and returns queued status', async () => {
@@ -253,4 +254,84 @@ test('live moderation', async () => {
   assert.equal(await cb.live.rejectResponse('r1'), undefined);
   assert.equal((await cb.live.setWordHidden('a2000000-0000-0000-0000-000000000001', 'spam')).updated, 2);
   assert.equal((await cb.live.setWordHidden('a2000000-0000-0000-0000-000000000001', 'spam', false)).updated, 1);
+});
+
+test('senders.list and senders.get return sender requests', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const list = await cb.senders.list();
+  assert.equal(list.length, 2);
+  assert.equal(list[1].status, 'Rejected');
+  assert.equal(list[1].rejectionReason, 'Brand not proven');
+
+  const s = await cb.senders.get(list[0].id);
+  assert.equal(s.id, list[0].id);
+  assert.equal(s.senderId, 'LOJASOL');
+  assert.equal(s.status, 'Pending');
+  assert.equal(s.partnerClientName, 'Loja Kianda');
+});
+
+test('senders.get throws CastBrickApiError 404 for an unknown sender', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  await assert.rejects(
+    () => cb.senders.get('b1000000-0000-0000-0000-00000000dead'),
+    (err) => err instanceof CastBrickApiError && err.status === 404 && /Sender\.NotFound/.test(err.message),
+  );
+});
+
+test('senders.create returns the new id; invalid format is a 400', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const id = await cb.senders.create({
+    senderId: 'LOJASOL',
+    description: 'Order notifications',
+    partnerClientId: 'e0000000-0000-0000-0000-000000000001',
+  });
+  assert.equal(id, 'b1000000-0000-0000-0000-000000000001');
+
+  await assert.rejects(
+    () => cb.senders.create({ senderId: 'WAY_TOO_LONG_SENDER' }),
+    (err) => err instanceof CastBrickApiError && err.status === 400 && /Sender\.InvalidFormat/.test(err.message),
+  );
+});
+
+test('senders.update and senders.delete', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const id = 'b1000000-0000-0000-0000-000000000001';
+  assert.equal(await cb.senders.update(id, { senderId: 'LOJASOL2', isDefault: true }), true);
+  assert.equal(await cb.senders.delete(id), undefined);
+});
+
+test('senders documents: upload (bytes and Blob), list, download, delete', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  const id = 'b1000000-0000-0000-0000-000000000001';
+
+  // Raw bytes: content type inferred from the file name
+  const fromBytes = await cb.senders.uploadDocument(id, new TextEncoder().encode('%PDF-1.4 mock'), 'alvara.pdf');
+  assert.equal(fromBytes.fileName, 'alvara.pdf');
+  assert.equal(fromBytes.contentType, 'application/pdf');
+
+  // Blob with its own type keeps it
+  const fromBlob = await cb.senders.uploadDocument(id, new Blob(['png'], { type: 'image/png' }), 'logo.png');
+  assert.equal(fromBlob.contentType, 'image/png');
+
+  // Unsupported type is rejected by the API
+  await assert.rejects(
+    () => cb.senders.uploadDocument(id, new TextEncoder().encode('x'), 'notes.txt'),
+    (err) => err instanceof CastBrickApiError && err.status === 400,
+  );
+
+  const docs = await cb.senders.listDocuments(id);
+  assert.equal(docs.length, 1);
+  assert.equal(docs[0].size, 13);
+
+  const file = await cb.senders.downloadDocument(docs[0].id);
+  assert.equal(file.contentType, 'application/pdf');
+  assert.equal(file.fileName, 'alvará.pdf');
+  assert.equal(await file.content.text(), '%PDF-1.4 mock');
+
+  assert.equal(await cb.senders.deleteDocument(docs[0].id), undefined);
+});
+
+test('partner.assignSender still works alongside senders', async () => {
+  const cb = new CastBrick({ apiKey: API_KEY, baseUrl: BASE_URL });
+  assert.equal(await cb.partner.assignSender('b1000000-0000-0000-0000-000000000001', null), undefined);
 });

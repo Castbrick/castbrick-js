@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 — 2026-12-17
+
+Additive release — no breaking changes. Existing code keeps working unchanged.
+
+### New Features
+- **`cb.senders`** — new resource to request and track Sender IDs by API (e.g. resellers
+  requesting senders for their clients): `list`, `get`, `create` (optional `partnerClientId`),
+  `update`, `delete`, `uploadDocument` (Blob/File or raw bytes; PDF/PNG/JPEG),
+  `listDocuments`, `downloadDocument`, `deleteDocument`.
+- **Webhook types** — `WebhookEventName` now includes `SenderApproved` and `SenderRejected`;
+  new payload type `SenderReviewedPayload`.
+- New sender types: `SmsSender`, `SmsSenderStatus`, `CreateSmsSenderRequest`,
+  `UpdateSmsSenderRequest`, `SenderDocument`, `SenderDocumentFile`.
+- `CastBrickClient.getRaw()` — internal helper for binary downloads.
+- `cb.partner.assignSender` is unchanged.
+
+---
+
 ## 0.4.0 — 2026-12-10
 
 Additive release — no breaking changes. Existing code keeps working unchanged.

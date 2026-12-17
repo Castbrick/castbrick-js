@@ -231,6 +231,92 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  // -------------------------------------------------------------
+  // Sender ID Endpoints (must come before the generic /sms/{id} routes)
+  // -------------------------------------------------------------
+  const SENDER_ID = 'b1000000-0000-0000-0000-000000000001';
+  const SENDER_DOC_ID = 'b2000000-0000-0000-0000-000000000001';
+  const mockSender = (id, overrides = {}) => ({
+    id,
+    senderId: 'LOJASOL',
+    description: 'Loja Sol notifications',
+    status: 'Pending',
+    isDefault: false,
+    createdAt: '2026-12-01T10:00:00Z',
+    partnerClientId: 'e0000000-0000-0000-0000-000000000001',
+    partnerClientName: 'Loja Kianda',
+    rejectionReason: null,
+    reviewedAt: null,
+    ...overrides,
+  });
+  let sm;
+
+  if (pathname === '/sms/senders' && req.method === 'GET') {
+    return sendJson(res, 200, [
+      mockSender(SENDER_ID),
+      mockSender('b1000000-0000-0000-0000-000000000002', {
+        senderId: 'KIANDA', status: 'Rejected', partnerClientId: null, partnerClientName: null,
+        rejectionReason: 'Brand not proven', reviewedAt: '2026-12-02T09:00:00Z',
+      }),
+    ]);
+  }
+
+  if (pathname === '/sms/senders' && req.method === 'POST') {
+    if (!body.senderId) return sendJson(res, 400, { title: 'Sender.Required', status: 400 });
+    if (!/^(?=.*[A-Za-z])[A-Za-z0-9 .\-&]{1,11}$|^[0-9]{3,15}$/.test(body.senderId.trim())) {
+      return sendJson(res, 400, { title: 'Sender.InvalidFormat', status: 400 });
+    }
+    return sendJson(res, 200, SENDER_ID);
+  }
+
+  if ((sm = pathname.match(/^\/sms\/senders\/documents\/([^/]+)$/))) {
+    if (req.method === 'GET') {
+      const content = Buffer.from('%PDF-1.4 mock');
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf',
+        'Content-Length': content.length,
+        'Content-Disposition': 'attachment; filename=alvara.pdf; filename*=UTF-8\'\'alvar%C3%A1.pdf',
+      });
+      return res.end(content);
+    }
+    if (req.method === 'DELETE') return sendNoContent(res);
+  }
+
+  if ((sm = pathname.match(/^\/sms\/senders\/([^/]+)\/documents$/))) {
+    if (req.method === 'POST') {
+      const raw = body.__multipart || '';
+      const nameMatch = raw.match(/name="file"; filename="([^"]+)"\r?\nContent-Type: ([^\r\n]+)/);
+      if (!nameMatch) return sendJson(res, 400, { detail: 'No file provided.' });
+      if (!['application/pdf', 'image/png', 'image/jpeg'].includes(nameMatch[2].toLowerCase())) {
+        return sendJson(res, 400, { title: 'Partner.DocType', status: 400 });
+      }
+      return sendJson(res, 200, {
+        id: SENDER_DOC_ID, fileName: nameMatch[1], contentType: nameMatch[2],
+        size: 13, uploadedAt: '2026-12-03T10:00:00Z',
+      });
+    }
+    if (req.method === 'GET') {
+      return sendJson(res, 200, [{
+        id: SENDER_DOC_ID, fileName: 'alvara.pdf', contentType: 'application/pdf',
+        size: 13, uploadedAt: '2026-12-03T10:00:00Z',
+      }]);
+    }
+  }
+
+  if ((sm = pathname.match(/^\/sms\/senders\/([^/]+)$/))) {
+    if (req.method === 'GET') {
+      if (sm[1] === 'b1000000-0000-0000-0000-00000000dead') {
+        return sendJson(res, 404, { title: 'Sender.NotFound', status: 404 });
+      }
+      return sendJson(res, 200, mockSender(sm[1]));
+    }
+    if (req.method === 'PUT') {
+      if (!body.senderId || typeof body.isDefault !== 'boolean') return sendJson(res, 400, { error: 'BadRequest' });
+      return sendJson(res, 200, true);
+    }
+    if (req.method === 'DELETE') return sendJson(res, 200, true);
+  }
+
   if (pathname.startsWith('/sms/') && req.method === 'DELETE') {
     return sendNoContent(res);
   }

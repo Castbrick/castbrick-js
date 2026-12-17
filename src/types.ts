@@ -425,7 +425,9 @@ export type WebhookEventName =
   | "PartnerClientLimitReached"
   | "LiveSessionStarted"
   | "LiveSessionEnded"
-  | "LiveActivityClosed";
+  | "LiveActivityClosed"
+  | "SenderApproved"
+  | "SenderRejected";
 
 /** Envelope POSTed to your webhook endpoint. */
 export interface WebhookEnvelope<T = unknown> {
@@ -460,6 +462,83 @@ export interface PartnerClientLimitReachedPayload {
   limit: number | null;
   /** Month in `yyyy-MM` (Angola time). */
   period: string;
+}
+
+/**
+ * `data` of the `SenderApproved` and `SenderRejected` webhook events, fired when
+ * CastBrick reviews a Sender ID request.
+ */
+export interface SenderReviewedPayload {
+  /** Sender record id (use with `senders.get(id)`). */
+  id: string;
+  /** The Sender ID text, e.g. `"LOJASOL"`. */
+  senderId: string;
+  status: SmsSenderStatus | (string & {});
+  /** Reason given on rejection; `null` when approved. */
+  rejectionReason: string | null;
+  /** Partner client the sender belongs to, if any. */
+  partnerClientId: string | null;
+  reviewedAt: string | null;
+}
+
+// ─── Sender IDs ──────────────────────────────────────────────────────────────
+
+/** Review state of a Sender ID request. */
+export type SmsSenderStatus = "Pending" | "Approved" | "Rejected";
+
+/** A Sender ID of the account (and the state of its request). */
+export interface SmsSender {
+  id: string;
+  /** The Sender ID text shown to recipients, e.g. `"LOJASOL"`. */
+  senderId: string;
+  description: string | null;
+  status: SmsSenderStatus | (string & {});
+  isDefault: boolean;
+  createdAt: string;
+  /** Partner accounts: the client this sender belongs to, if any. */
+  partnerClientId: string | null;
+  partnerClientName: string | null;
+  /** Set when the request was rejected. */
+  rejectionReason: string | null;
+  /** When CastBrick last reviewed the request. */
+  reviewedAt: string | null;
+}
+
+/**
+ * Request a new Sender ID. `senderId` must be 1–11 characters (letters, digits,
+ * space, `.`, `-`, `&`) with at least one letter, or 3–15 digits.
+ */
+export interface CreateSmsSenderRequest {
+  senderId: string;
+  /** What the sender is for — helps the review. */
+  description?: string;
+  /** Partner accounts: request the sender on behalf of one of your clients. */
+  partnerClientId?: string;
+}
+
+/** Update a Sender ID. Renaming it sends the request back to `Pending`. */
+export interface UpdateSmsSenderRequest {
+  senderId: string;
+  description?: string;
+  isDefault: boolean;
+}
+
+/** A supporting document attached to a Sender ID request. */
+export interface SenderDocument {
+  id: string;
+  fileName: string;
+  contentType: string;
+  /** Size in bytes. */
+  size: number;
+  uploadedAt: string;
+}
+
+/** A downloaded sender document. */
+export interface SenderDocumentFile {
+  content: Blob;
+  contentType: string;
+  /** File name from `Content-Disposition`, when the server sends one. */
+  fileName: string | null;
 }
 
 // ─── Partner accounts ────────────────────────────────────────────────────────

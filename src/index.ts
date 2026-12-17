@@ -9,6 +9,7 @@ import { SegmentsResource } from "./resources/segments.js";
 import { BillingResource } from "./resources/billing.js";
 import { PartnerResource } from "./resources/partner.js";
 import { LiveResource } from "./resources/live.js";
+import { SendersResource } from "./resources/senders.js";
 import type { CastBrickOptions } from "./types.js";
 
 export { CastBrickApiError } from "./client.js";
@@ -48,6 +49,8 @@ export class CastBrick {
   readonly partner: PartnerResource;
   /** Live interactions: polls, votes, word clouds, audience Q&A and quizzes. */
   readonly live: LiveResource;
+  /** Sender IDs: request and track sender names (and their supporting documents). */
+  readonly senders: SendersResource;
 
   constructor(options: CastBrickOptions) {
     const client = new CastBrickClient(options);
@@ -61,5 +64,6 @@ export class CastBrick {
     this.billing = new BillingResource(client);
     this.partner = new PartnerResource(client);
     this.live = new LiveResource(client);
+    this.senders = new SendersResource(client);
   }
 }
